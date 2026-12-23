@@ -27,6 +27,40 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: test-results, path: TestResults }
+      - name: Publish test summary
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if not summary_path:
+              raise SystemExit(0)
+
+          trx_files = sorted(glob.glob("TestResults/**/*.trx", recursive=True))
+          lines = ["## .NET Test Results", ""]
+          if not trx_files:
+              lines.append("_No `.trx` test result files found._")
+          else:
+              lines.append("| Test Run | Total | Passed | Failed | Skipped |")
+              lines.append("|---|---:|---:|---:|---:|")
+              for path in trx_files:
+                  root = ET.parse(path).getroot()
+                  ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+                  counters = root.find("t:ResultSummary/t:Counters", ns)
+                  if counters is None:
+                      continue
+                  total = counters.attrib.get("total", "0")
+                  passed = counters.attrib.get("passed", "0")
+                  failed = counters.attrib.get("failed", "0")
+                  skipped = str(int(total) - int(passed) - int(failed))
+                  name = os.path.basename(path)
+                  lines.append(f"| `{name}` | {total} | {passed} | {failed} | {skipped} |")
+
+          with open(summary_path, "a", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
 
   frontend:
     runs-on: ubuntu-latest
@@ -39,7 +73,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/gu-space-web/package-lock.json
       - run: npm ci
-      # Add `npx ng lint` here after `ng add angular-eslint` (see the CI issue)
+      - run: npx ng lint
       - run: npx ng test --watch=false --browsers=ChromeHeadless
       - run: npx ng build --configuration production
 
