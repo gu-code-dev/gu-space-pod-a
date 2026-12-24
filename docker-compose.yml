@@ -1,8 +1,9 @@
 # GU-space local stack
-#   docker compose --profile infra up -d   # SQL Server, RabbitMQ, Ollama
+#   docker compose --profile infra up -d   # SQL Server, RabbitMQ, Ollama, Mailpit
 #   docker compose --profile full up -d    # everything (after the Dockerfile issues are done)
 name: gu-space
 
+# Shared environment configuration for .NET services.
 x-dotnet-env: &dotnet-env
   ASPNETCORE_ENVIRONMENT: Development
   ConnectionStrings__Default: "Server=sqlserver,1433;Database=${DB_NAME};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
@@ -19,28 +20,43 @@ services:
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
     ports: ["1433:1433"]
     volumes: [sqldata:/var/opt/mssql]
+    # Verify database connectivity before dependent services start.
     healthcheck:
       test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -Q 'SELECT 1' || exit 1"]
       interval: 10s
+      timeout: 5s
       retries: 10
+      start_period: 30s
 
   rabbitmq:
     image: rabbitmq:3-management
+    hostname: rabbitmq
     profiles: ["infra", "full"]
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
     ports: ["5672:5672", "15672:15672"]
+    # Preserve broker data across container recreation.
+    volumes: [rabbitmqdata:/var/lib/rabbitmq]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
+      timeout: 5s
       retries: 10
+      start_period: 20s
 
   ollama:
     image: ollama/ollama:latest
     profiles: ["infra", "full"]
     ports: ["11434:11434"]
     volumes: [ollama:/root/.ollama]
+    # Check service availability without requiring a downloaded model.
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
     # one time: docker compose exec ollama ollama pull llama3.2:3b
 
   mailpit:
@@ -70,9 +86,11 @@ services:
     depends_on:
       sqlserver: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
+    # Monitor API readiness through its internal health endpoint.
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health/ready || exit 1"]
       interval: 15s
+      timeout: 5s
       retries: 5
     restart: unless-stopped
 
@@ -99,6 +117,8 @@ services:
     depends_on: [api, notifierservice, web]
     restart: unless-stopped
 
+# Named volumes for persistent service data.
 volumes:
   sqldata:
+  rabbitmqdata:
   ollama:
