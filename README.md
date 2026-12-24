@@ -216,8 +216,8 @@ flowchart LR
    - Copy `.env.example` to `.env`.
    - `.env` holds local passwords. Git never commits it.
 4. **Start the databases**
-   - Docker starts SQL Server, RabbitMQ and Ollama.
-   - Wait until `docker compose ps` shows `healthy`.
+   - Docker starts SQL Server, RabbitMQ, Ollama and Mailpit.
+   - Wait until `docker compose ps` shows `healthy` for `sqlserver` and `rabbitmq`.
 5. **Build and test**
    - `dotnet build` should end with `0 Warning(s)` and `0 Error(s)`.
    - `dotnet test` should show every test as passed.
@@ -236,8 +236,8 @@ git clone https://github.com/gu-code-dev/gu-space-pod-a.git
 cd gu-space-pod-a
 cp .env.example .env                    # set local passwords
 
-docker compose --profile infra up -d    # SQL Server, RabbitMQ, Ollama
-docker compose ps                       # wait for "healthy"
+docker compose --profile infra up -d    # SQL Server, RabbitMQ, Ollama, Mailpit
+docker compose ps                       # wait until sqlserver and rabbitmq are "healthy"
 dotnet build                            # expect 0 warnings, 0 errors
 dotnet test                             # expect all tests passed
 
